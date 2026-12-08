@@ -1,0 +1,25 @@
+# BranchStage config — copy to branchstage.toml in your game repo root.
+# Example below is Worldspin's live staging setup.
+
+# The STAGING universe (experience) id — never your production universe.
+universe_id = "10782188531"
+
+# The staging universe's start place id. The main branch publishes here;
+# every other branch gets its own place from the pool.
+root_place_id = 135294776503302
+
+# Game repo checkout path, relative to this file. "." in Actions.
+repo_path = "."
+
+# Only branches matching this glob get staging places.
+# Make the workflow's push trigger use the same glob.
+branch_glob = "john/*"
+
+# DataStore holding the staging manifest (read by the in-game harness).
+datastore = "BranchStageManifest_v1"
+
+# Optional. Defaults: main_branch "main"; game_id/game_title default to
+# the repo directory name.
+main_branch = "main"
+game_id = "worldspin"
+game_title = "Worldspin"
