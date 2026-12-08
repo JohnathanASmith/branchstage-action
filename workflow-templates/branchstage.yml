@@ -27,9 +27,10 @@ on:
         required: false
         default: ""
   push:
-    # Change this glob to match branch_glob in branchstage.toml.
+    # Change these to match branch_globs in branchstage.toml.
     branches:
-      - "john/*"
+      - "claude/*"
+      - "codex/*"
     # Don't burn Actions minutes on docs-only pushes (AUDIT #6).
     paths-ignore:
       - "**.md"

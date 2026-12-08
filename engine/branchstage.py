@@ -10,7 +10,7 @@ runs on a caller repo's runner:
   branchstage.py sweep  [--config branchstage.toml]
 
 Model: the staging universe's start place is the game's main branch;
-every other active branch (matching the config's branch_glob) gets its
+every other active branch (matching the config's branch_globs) gets its
 OWN place from a pool recorded in a manifest. The manifest lives in a
 DataStore (default BranchStageManifest_v1, entry "manifest") and is
 also read natively by the in-game harness.
@@ -313,7 +313,9 @@ class Config:
         self.root_place_id = int(doc["root_place_id"])
         base = path.parent
         self.repo_path = (base / doc.get("repo_path", ".")).resolve()
-        self.branch_glob = doc.get("branch_glob", "john/*")
+        globs = doc.get("branch_globs") or [doc.get("branch_glob", "staging/*")]
+        self.branch_globs = list(globs)
+        self.branch_glob = ", ".join(self.branch_globs)  # display only
         self.datastore = doc.get("datastore", "BranchStageManifest_v1")
         self.main_branch = doc.get("main_branch", "main")
         self.game_id = doc.get("game_id") or self.repo_path.name
@@ -324,7 +326,9 @@ class Config:
         doc = json.loads(path.read_text())
         self.universe_id = str(doc["universeId"])
         self.repo_path = Path(doc["repo"]).resolve()
-        self.branch_glob = doc.get("branchGlob", "john/*")
+        globs = doc.get("branchGlobs") or [doc.get("branchGlob", "staging/*")]
+        self.branch_globs = list(globs)
+        self.branch_glob = ", ".join(self.branch_globs)  # display only
         self.datastore = doc.get("datastore", "BranchStageManifest_v1")
         self.main_branch = doc.get("mainBranch", "main")
         self.game_id = doc.get("gameId") or self.repo_path.name
@@ -580,7 +584,7 @@ def active_branch_heads(cfg: Config):
     if main_head:
         heads[cfg.main_branch] = main_head
     for name in remote_branches(cfg.repo_path):
-        if name != cfg.main_branch and fnmatch.fnmatch(name, cfg.branch_glob):
+        if name != cfg.main_branch and any(fnmatch.fnmatch(name, g) for g in cfg.branch_globs):
             sha = remote_head(cfg.repo_path, name)
             if sha:
                 heads[name] = sha

@@ -11,9 +11,9 @@ root_place_id = 135294776503302
 # Game repo checkout path, relative to this file. "." in Actions.
 repo_path = "."
 
-# Only branches matching this glob get staging places.
-# Make the workflow's push trigger use the same glob.
-branch_glob = "john/*"
+# Only branches matching one of these globs get staging places.
+# Make the workflow's push trigger list the same prefixes.
+branch_globs = ["claude/*", "codex/*"]
 
 # DataStore holding the staging manifest (read by the in-game harness).
 datastore = "BranchStageManifest_v1"

@@ -52,7 +52,7 @@ before anything is uploaded.
 6. **Copy the workflow**: [`workflow-templates/branchstage.yml`](workflow-templates/branchstage.yml)
    → `.github/workflows/branchstage.yml`. Replace
    `OWNER/branchstage-action@v1` with this repo's real owner/name and
-   set the push glob to match `branch_glob`. Commit it to your
+   set the push branches to match `branch_globs`. Commit it to your
    **default branch**.
 7. **Run doctor**: Actions → BranchStage → Run workflow → mode
    `doctor`. Fix anything it flags before staging.
@@ -71,7 +71,7 @@ added.
 
 | Thing | Where | Notes |
 |---|---|---|
-| `branchstage.toml` | repo root | universe_id, root_place_id, branch_glob |
+| `branchstage.toml` | repo root | universe_id, root_place_id, branch_globs |
 | `.github/workflows/branchstage.yml` | default branch | from `workflow-templates/` |
 | Secret `ROBLOX_API_KEY` | repo settings | universe-scoped Open Cloud key (above) |
 | Rojo project | repo root | `default.project.json` |
