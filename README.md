@@ -87,9 +87,10 @@ added.
 - The manifest is written with optimistic concurrency: if it changed
   since the run read it, the run re-reads and retries once instead of
   clobbering another run's update.
-- Exit codes: `0` ok / up-to-date · `1` failure · `2` usage/config ·
-  `3` pool empty (places requested via the manifest; join the start
-  place once so it can create them, then re-run).
+- Exit codes: `0` ok / up-to-date / pool empty (waiting for a place is
+  a normal state: the run records the request in the manifest and
+  warns; join the start place once so it can create places, then
+  re-run) · `1` failure · `2` usage/config.
 - Player data is **not** isolated per branch: all staging places
   share the universe's DataStores. Prefix your game's keys with the
   place/branch if that matters (the harness isolates only its own

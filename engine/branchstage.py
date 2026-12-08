@@ -28,10 +28,11 @@ testing the existing staging.worldspin.json shape is also accepted
 the verified place list, which is used as a publish allow-list
 exactly like reconcile.py's safety check.
 
-Exit codes: 0 ok (including "already up to date"), 1 check/build/
-publish failure, 2 usage/config error, 3 pool empty (places were
-requested via the manifest; the start place creates them on its next
-boot, then re-run).
+Exit codes: 0 ok (including "already up to date" and "pool empty" —
+waiting for a place is a normal state, reported as a ::warning:: with
+the request recorded in the manifest; the start place creates places
+on its next boot, then re-run), 1 check/build/publish failure,
+2 usage/config error.
 """
 import argparse
 import fnmatch
@@ -685,7 +686,6 @@ def cmd_stage(cfg: Config, branch: str) -> int:
                 unassigned = sum(1 for b in manifest["branches"].values()
                                  if not b.get("placeId"))
                 manifest["requests"]["createPlaces"] = unassigned
-                outcome["code"] = 3
                 outcome["summary"].append(
                     f"::warning::pool empty — {branch} has no place. Recorded "
                     f"requests.createPlaces={unassigned}; the start place "
@@ -702,8 +702,10 @@ def cmd_stage(cfg: Config, branch: str) -> int:
         place_id = entry.get("placeId")
     lines = [f"## BranchStage stage — {branch}", ""]
     lines += [f"- {s}" for s in outcome["summary"]]
-    if outcome["code"] == 0:
+    if outcome["code"] == 0 and place_id:
         lines.append(f"- place: `{place_id}`  commit: `{head[:7]}`")
+    elif outcome["code"] == 0:
+        lines.append("- place: pending (pool empty — request recorded)")
     step_summary("\n".join(lines))
     return outcome["code"]
 
