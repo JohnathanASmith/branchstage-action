@@ -1,0 +1,84 @@
+name: BranchStage
+description: >-
+  Stage Roblox game branches: build a git branch with Rojo, publish it
+  to its own place in a staging universe, and keep a DataStore manifest
+  the in-game harness reads so playtesters can switch branches in-game.
+author: BranchStage
+branding:
+  icon: git-branch
+  color: purple
+
+inputs:
+  mode:
+    description: "What to run: stage (one branch), sweep (reconcile all branches), doctor (verify setup)"
+    required: true
+    default: stage
+  branch:
+    description: "Branch to stage (mode=stage). Defaults to the current ref name."
+    required: false
+    default: ""
+  config:
+    description: "Path to branchstage.toml in the caller repo"
+    required: false
+    default: branchstage.toml
+
+# Caller contract: the workflow provides the Roblox Open Cloud API key
+# as the env var ROBLOX_API_KEY (from the repo secret of the same
+# name). This action forwards it to the engine as
+# BRANCHSTAGE_ROBLOX_API_KEY. The key never leaves the caller's runner.
+
+runs:
+  using: composite
+  steps:
+    - name: Install pinned Rojo and Lune
+      shell: bash
+      env:
+        ROJO_VERSION: "7.7.1"
+        LUNE_VERSION: "0.11.1"
+      run: |
+        set -euo pipefail
+        TOOLS_DIR="$GITHUB_ACTION_PATH/.branchstage-tools"
+        mkdir -p "$TOOLS_DIR/rojo" "$TOOLS_DIR/lune"
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64)   ROJO_ASSET="rojo-${ROJO_VERSION}-linux-x86_64.zip";  LUNE_ASSET="lune-${LUNE_VERSION}-linux-x86_64.zip" ;;
+          macOS-ARM64) ROJO_ASSET="rojo-${ROJO_VERSION}-macos-aarch64.zip"; LUNE_ASSET="lune-${LUNE_VERSION}-macos-aarch64.zip" ;;
+          macOS-X64)   ROJO_ASSET="rojo-${ROJO_VERSION}-macos-x86_64.zip";  LUNE_ASSET="lune-${LUNE_VERSION}-macos-x86_64.zip" ;;
+          *) echo "BranchStage: unsupported runner $RUNNER_OS-$RUNNER_ARCH (Linux X64 recommended)"; exit 1 ;;
+        esac
+        if [ ! -x "$TOOLS_DIR/rojo/rojo" ]; then
+          curl -fsSL -o /tmp/rojo.zip "https://github.com/rojo-rbx/rojo/releases/download/v${ROJO_VERSION}/${ROJO_ASSET}"
+          unzip -o -q /tmp/rojo.zip -d "$TOOLS_DIR/rojo"
+          chmod +x "$TOOLS_DIR/rojo/rojo" || true
+        fi
+        if [ ! -x "$TOOLS_DIR/lune/lune" ]; then
+          curl -fsSL -o /tmp/lune.zip "https://github.com/lune-org/lune/releases/download/v${LUNE_VERSION}/${LUNE_ASSET}"
+          unzip -o -q /tmp/lune.zip -d "$TOOLS_DIR/lune"
+          chmod +x "$TOOLS_DIR/lune/lune" || true
+        fi
+        echo "BRANCHSTAGE_ROJO=$TOOLS_DIR/rojo/rojo" >> "$GITHUB_ENV"
+        echo "BRANCHSTAGE_LUNE=$TOOLS_DIR/lune/lune" >> "$GITHUB_ENV"
+        "$TOOLS_DIR/rojo/rojo" --version
+        "$TOOLS_DIR/lune/lune" --version
+
+    - name: Run the BranchStage engine
+      shell: bash
+      env:
+        BRANCHSTAGE_ROBLOX_API_KEY: ${{ env.ROBLOX_API_KEY }}
+        BS_MODE: ${{ inputs.mode }}
+        BS_BRANCH: ${{ inputs.branch }}
+        BS_CONFIG: ${{ inputs.config }}
+      run: |
+        set -euo pipefail
+        if [ -z "${BRANCHSTAGE_ROBLOX_API_KEY:-}" ]; then
+          echo "BranchStage: ROBLOX_API_KEY env is empty — add the repo secret and map it to env ROBLOX_API_KEY in your workflow (see README)."
+          exit 1
+        fi
+        BRANCH="$BS_BRANCH"
+        if [ "$BS_MODE" = "stage" ] && [ -z "$BRANCH" ]; then
+          BRANCH="$GITHUB_REF_NAME"
+        fi
+        ARGS=("$BS_MODE" "--config" "$BS_CONFIG")
+        if [ "$BS_MODE" = "stage" ]; then
+          ARGS+=("--branch" "$BRANCH")
+        fi
+        python3 "$GITHUB_ACTION_PATH/engine/branchstage.py" "${ARGS[@]}"

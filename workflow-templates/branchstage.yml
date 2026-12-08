@@ -1,0 +1,100 @@
+# BranchStage — copy to .github/workflows/branchstage.yml in your game repo.
+#
+# Dispatch pattern (AUDIT #2): this file lives on the DEFAULT branch.
+# Branches created before BranchStage was activated do not contain it,
+# so their pushes cannot trigger it — use "Actions → BranchStage →
+# Run workflow" (workflow_dispatch) with the branch name to stage those;
+# the engine checks out the named branch itself. Push automation works
+# for any branch whose history includes this file.
+#
+# Required repo secret: ROBLOX_API_KEY — an Open Cloud API key scoped
+# to your STAGING universe (places: write + data stores: objects).
+# See the branchstage-action README for the full setup.
+
+name: BranchStage
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "stage | sweep | doctor"
+        type: choice
+        options: [stage, sweep, doctor]
+        default: stage
+      branch:
+        description: "Branch to stage (mode=stage)"
+        type: string
+        required: false
+        default: ""
+  push:
+    # Change this glob to match branch_glob in branchstage.toml.
+    branches:
+      - "john/*"
+    # Don't burn Actions minutes on docs-only pushes (AUDIT #6).
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  schedule:
+    # Daily sweep: retire merged/deleted branches, publish anything stale.
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  stage:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'stage')
+    runs-on: ubuntu-latest
+    # AUDIT #6/#7: only the newest push per branch matters, and runs
+    # for one branch never overlap (manifest writes stay serialised).
+    concurrency:
+      group: branchstage-stage-${{ inputs.branch || github.ref_name }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history: sweep/stage need merge-base + worktrees
+          lfs: true
+      - uses: OWNER/branchstage-action@v1
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        with:
+          mode: stage
+          branch: ${{ inputs.branch || github.ref_name }}
+          config: branchstage.toml
+
+  sweep:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'sweep')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: branchstage-sweep
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+      - uses: OWNER/branchstage-action@v1
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          # Lets sweep retire squash-merged branches via the PR API (AUDIT #5).
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          mode: sweep
+          config: branchstage.toml
+
+  doctor:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'doctor'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+      - uses: OWNER/branchstage-action@v1
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        with:
+          mode: doctor
+          config: branchstage.toml
